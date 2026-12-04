@@ -11,9 +11,11 @@ import xml.etree.ElementTree as ET
 
 try:
     from .fetch_github_data import fetch_data
+    from .fetch_contribution_calendar import fetch_calendar
     from . import generate_stats, generate_languages, generate_snake
 except ImportError:
     from fetch_github_data import fetch_data
+    from fetch_contribution_calendar import fetch_calendar
     import generate_stats
     import generate_languages
     import generate_snake
@@ -70,7 +72,11 @@ def validate_snapshot(data: dict) -> None:
 def public_snapshot(data: dict) -> dict:
     """Keep only fields explicitly used by the public renderers."""
     keys = ("schema_version", "username", "as_of", "start_date", "end_date", "scope", "kpis", "languages", "contributions", "repositories", "source")
-    return {key: data[key] for key in keys if key in data}
+    result = {key: data[key] for key in keys if key in data}
+    calendar_keys = ("source", "public_only", "collection_started_at", "collection_ended_at", "start_date", "end_date", "total_contributions", "fetched_at")
+    result["calendar"] = {key: data["calendar"][key] for key in calendar_keys if key in data["calendar"]}
+    result["calendar"]["days"] = [{key: day[key] for key in ("date", "count", "level")} for day in data["calendar"]["days"]]
+    return result
 
 
 def replace_set(output: Path, files: dict[str, str]) -> list[str]:
@@ -157,9 +163,15 @@ def main() -> int:
     parser.add_argument("--as-of", help="End date for reproducible public data acquisition")
     parser.add_argument("--output", type=Path, default=Path("assets/generated"))
     args = parser.parse_args()
+    stage = "configuration and KPI acquisition"
     try:
         config = json.loads(args.config.read_text(encoding="utf-8"))
         data = json.loads(args.snapshot.read_text(encoding="utf-8")) if args.snapshot else fetch_data(config, as_of=args.as_of)
+        if not args.snapshot:
+            stage = "native GraphQL calendar acquisition"
+            data["calendar"] = fetch_calendar(config, as_of=args.as_of)
+            data["scope"]["calendar"] = "GitHub native contributionCalendar, independently scoped from the KPI cards; public daily counts and native intensity levels."
+        stage = "snapshot validation and SVG rendering"
         changed = replace_set(args.output, render_set(data, config))
     except Exception as exc:
         # Exceptions may include remote payloads; never print them or credentials.
@@ -167,7 +179,7 @@ def main() -> int:
             ensure_initial_placeholders(args.output)
         except OSError:
             pass
-        print(f"Profile update failed ({type(exc).__name__}). Existing generated assets were retained.")
+        print(f"Profile update failed during {stage} ({type(exc).__name__}). Existing generated assets were retained.")
         return 1
     print("Generated assets updated." if changed else "Generated assets unchanged; no write needed.")
     return 0

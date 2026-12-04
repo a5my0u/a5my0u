@@ -59,16 +59,20 @@ My interests span machine learning, artificial intelligence, data science, softw
 
 <details><summary>Scope and metric definitions</summary>
 
-- **Activity window:** the inclusive 365-day UTC interval printed on the cards.
+- **KPI activity window (section 05):** the inclusive 365-day UTC interval printed on the cards. These filtered KPI totals are independent of the native contribution calendar below.
 - **Commits:** unique commits authored by this account on default branches of owned public repositories. Forks, archived repositories and this profile repository are excluded. Dates use Git committer timestamps (UTC).
 - **Pull Requests / Issues:** public items opened by this account in the same interval; the profile repository is excluded. Reviews and comments are not counted.
 - **Stars:** the current star total on the included owned public repositories. This is a lifetime stock, not a 365-day activity count.
 - **Languages:** GitHub language byte totals from the included repositories. Notebook/code generation can affect shares. This is not a proficiency score.
-- **Privacy:** no private repository names, contents, or activity aggregates are used.
+- **Contribution calendar (section 06):** GitHub GraphQL `contributionsCollection.contributionCalendar` supplies each date, contribution count, intensity level, and total. The displayed interval is taken from the returned calendar, including its first partial week. GitHub determines contribution eligibility and dates; the profile repository is included. This is not a sum of the filtered KPI cards or the Events API.
+- **Calendar legend:** green intensity follows GitHub's contribution levels; the yellow outline is decorative animation, not an activity count. Real cells stay visible. An empty calendar has no moving snake.
+- **Privacy:** only public data is published. No private repository names, contents, or activity aggregates are used. The repository-scoped Actions token is kept in the runtime environment. Restricted calendar aggregates stop publication; daily counts and the total must also match GitHub's unauthenticated public calendar.
 - **Updates:** scheduled around 08:00 JST daily. Failed updates preserve the last successful images.
+
+- **Freshness:** the calendar is a snapshot, not a live view. New activity, GitHub processing delays, or image caching can temporarily differ from the current profile. Its printed date range and saved `fetched_at` identify the successful snapshot.
 
 </details>
 
 ## 06 / CONTRIBUTION ACTIVITY
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/a5my0u/a5my0u/profile-assets/assets/generated/contribution-snake-mobile.svg" /><img src="https://raw.githubusercontent.com/a5my0u/a5my0u/profile-assets/assets/generated/contribution-snake.svg" alt="Gold snake over the real, explicitly scoped public activity calendar: commits, opened pull requests and opened issues. This excludes private activities and is not the native GitHub total." width="1200" /></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/a5my0u/a5my0u/profile-assets/assets/generated/contribution-snake-mobile.svg" /><img src="https://raw.githubusercontent.com/a5my0u/a5my0u/profile-assets/assets/generated/contribution-snake.svg" alt="GitHub native contribution calendar: official daily counts, total and intensity levels. Green cells show contributions; the gold outline is decoration. The printed interval identifies this verified public snapshot." width="1200" /></picture>

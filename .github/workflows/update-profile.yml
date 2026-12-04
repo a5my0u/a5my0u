@@ -40,10 +40,13 @@ jobs:
       - name: Run tests before contacting the API
         run: python -m pytest -q
 
-      - name: Fetch public data and render a complete validated asset set
+      - name: Fetch public KPIs and native GraphQL contribution calendar
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/update_profile.py
+
+      - name: Compare every date and count with the public GitHub calendar
+        run: python scripts/verify_contribution_calendar.py
 
       - name: Publish changed assets to the dedicated branch
         env:

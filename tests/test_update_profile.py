@@ -93,3 +93,49 @@ def test_snapshot_forbids_secret_or_private_metadata():
 def test_rejects_snapshot_from_a_different_user():
     with pytest.raises(ValueError, match="username"):
         update.render_set(fixture_snapshot(), {"username": "another-profile"})
+
+
+def test_calendar_failure_preserves_all_published_bytes_and_hides_remote_errors(tmp_path, monkeypatch, capsys):
+    import sys
+    update.replace_set(tmp_path / "generated", file_set("known good"))
+    previous = {p.name: p.read_bytes() for p in (tmp_path / "generated").iterdir()}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"username": "fixture-only-user"}), encoding="utf-8")
+    monkeypatch.setattr(update, "fetch_data", lambda *a, **k: fixture_snapshot())
+    def failing_calendar(*args, **kwargs):
+        raise RuntimeError("fixture-secret-token and fixture-private-response")
+    monkeypatch.setattr(update, "fetch_calendar", failing_calendar)
+    monkeypatch.setattr(sys, "argv", ["update_profile.py", "--config", str(config_path), "--output", str(tmp_path / "generated")])
+    assert update.main() == 1
+    assert {p.name: p.read_bytes() for p in (tmp_path / "generated").iterdir()} == previous
+    output = capsys.readouterr().out
+    assert "retained" in output
+    assert "fixture-secret-token" not in output and "fixture-private-response" not in output
+
+
+def test_native_calendar_is_independent_of_kpi_and_language_renderers():
+    from copy import deepcopy
+    config = json.loads((Path(__file__).parents[1] / "config/profile.json").read_text(encoding="utf-8"))
+    config["username"] = "fixture-only-user"
+    original = fixture_snapshot((0, 0, 0, 0))
+    changed = deepcopy(original)
+    changed["calendar"]["days"][1].update(count=9, level="THIRD_QUARTILE")
+    changed["calendar"]["total_contributions"] = 9
+    before = update.render_set(original, config)
+    after = update.render_set(changed, config)
+    assert changed["kpis"]["commits"] == 0
+    assert "9 contributions" in after["contribution-snake.svg"]
+    for filename in ("github-stats.svg", "github-stats-mobile.svg", "languages.svg", "languages-mobile.svg"):
+        assert before[filename] == after[filename]
+    assert before["contribution-snake.svg"] != after["contribution-snake.svg"]
+
+
+def test_public_snapshot_allowlist_removes_extra_calendar_metadata():
+    data = fixture_snapshot()
+    data["calendar"]["unexpected_remote_metadata"] = "fixture-private-repository-name"
+    data["calendar"]["days"][1]["url"] = "https://private.invalid/fixture"
+    result = update.public_snapshot(data)
+    serialized = json.dumps(result)
+    assert "fixture-private-repository-name" not in serialized
+    assert "private.invalid" not in serialized
+    assert set(result["calendar"]["days"][1]) == {"date", "count", "level"}

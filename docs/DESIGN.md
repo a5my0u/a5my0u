@@ -14,7 +14,7 @@ visitor counter, 3D graph, or invented project.
 | Border | `#303030` |
 | Primary / secondary text | `#F5F5F5` / `#A1A1AA` |
 | Accent | `#34D399` |
-| Snake only | `#FBBF24` |
+| Decorative snake outline | `#FBBF24` |
 
 Numbered sections retain the requested numbering; section 04 is absent while no
 featured project is selected. The verified public website repository currently
@@ -55,7 +55,8 @@ README also provides a manually expandable static header.
 - Analytics: two 560 × 520 desktop SVGs, side by side when space permits.
   Dedicated 320px mobile SVGs retain the 2 × 2 KPIs and stack donut/legend.
 - Snake: desktop calendar 960 × 226; mobile calendar wraps consecutive weeks
-  into blocks of up to 14 weeks. Both contain the same actual dates and counts.
+  into blocks of up to 14 weeks. Both contain the same native GitHub dates and
+  counts, including the returned first partial week.
 - Cards use 18px source-radius corners, 1px borders, generous internal spacing.
 
 The README uses supported HTML image/picture/details elements and Markdown,
@@ -63,11 +64,39 @@ without page CSS, scripts, iframe, or fixed table columns. The preview's CSS
 approximates GitHub's Markdown surface and is not part of the published README.
 GitHub controls the surrounding page background and actual container width.
 
+## Contribution Activity data and legend
+
+Section 06 uses GitHub GraphQL
+`user.contributionsCollection.contributionCalendar`, independently of section
+05's existing REST KPI and language definitions. It preserves the API's daily
+counts and total, prints the exact returned date range, and keeps the collection
+timestamps in the snapshot. GitHub's native `contributionLevel` values map to
+the existing five charcoal/emerald colors; the renderer does not derive its own
+intensity thresholds. Profile activity can appear here even when excluded from
+the KPI cards.
+
+The title identifies the GitHub contribution calendar and the total is labeled
+“contributions”. The Less/More legend describes data-cell intensity. A separate
+gold-outline swatch labeled “Decoration” explains the snake, so yellow movement
+cannot be mistaken for an additional contribution. Its transparent fill leaves
+the original cell color visible throughout the animation.
+
+Only the repository-scoped Actions token is used, without a personal access
+token. Restricted contribution aggregates cause the update to fail. Before a
+new image set is published, every date/count, total, and period must match
+GitHub's anonymous public calendar for that same interval. Failure preserves the
+last successfully published images and never introduces sample activity.
+
+GitHub defines the underlying categories and attribution:
+[GraphQL user contributions](https://docs.github.com/en/graphql/reference/users)
+and [profile contribution rules](https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference).
+
 ## Motion and accessibility
 
-Only the header reflection and 56-second gold snake animate. Reduced-motion
-styles hide the moving snake and preserve the real calendar. Zero activity
-renders genuinely empty cells; it does not create decorative green activity.
+Only the header reflection and 56-second gold snake outline animate. The snake
+never clears or recolors calendar cells. Reduced-motion styles hide the moving
+snake and preserve the real calendar. A zero-total calendar contains empty data
+cells and no moving snake.
 Every image has descriptive alt text and SVG title/description. Daily calendar
 cells also carry their date and count in SVG titles. Data definitions remain
 selectable text below the analytics. Percentages represent code bytes, not skill.

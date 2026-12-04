@@ -39,15 +39,27 @@ class GitHubClient:
         self.sleep = sleep
 
     def get(self, path, params=None):
+        return self.request(path, params=params)
+
+    def graphql(self, query, variables):
+        if not self.token:
+            raise DataError('GraphQL requires the Actions GITHUB_TOKEN')
+        return self.request('/graphql', body={'query': query, 'variables': variables})
+
+    def request(self, path, params=None, body=None):
         if not path.startswith('/') or path.startswith('//'):
             raise DataError('API paths must be relative to the fixed GitHub origin')
         url = API + path + (('?' + urlencode(params)) if params else '')
         headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'obsidian-emerald-profile', 'X-GitHub-Api-Version': '2026-03-10'}
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
+        encoded = None
+        if body is not None:
+            headers['Content-Type'] = 'application/json'
+            encoded = json.dumps(body).encode('utf-8')
         for attempt in range(self.retries + 1):
             try:
-                with self.opener.open(Request(url, headers=headers), timeout=self.timeout) as response:
+                with self.opener.open(Request(url, data=encoded, headers=headers), timeout=self.timeout) as response:
                     if urlsplit(response.geturl()).netloc != 'api.github.com':
                         raise DataError('Unexpected response origin')
                     value = json.loads(response.read().decode('utf-8'))

@@ -1,5 +1,10 @@
 # Validation record
 
+> Historical record of the original 2026-11-25 implementation. Its REST-derived
+> calendar scope and deployment status do not describe the later GraphQL
+> Contribution Activity revision. See [the current update design](AUTOMATION.md)
+> for that revision; this record is not evidence of a new Actions run.
+
 Review date: 2026-11-25 JST. This record distinguishes local verification from
 the still-unperformed GitHub deployment.
 

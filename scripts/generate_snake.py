@@ -1,9 +1,4 @@
-"""Render a deterministic, public-activity-only contribution snake.
-
-This is an original SVG renderer, not a copy of Platane/snk. The source is the
-same explicitly scoped REST snapshot as the KPI cards, never a private-mixed
-GitHub contribution-calendar aggregate.
-"""
+"""Render GitHub's native calendar with the existing gold snake styling."""
 
 from __future__ import annotations
 
@@ -13,29 +8,16 @@ from html import escape
 import json
 import math
 from pathlib import Path
+try:
+    from .fetch_contribution_calendar import LEVELS, validate_calendar
+except ImportError:
+    from fetch_contribution_calendar import LEVELS, validate_calendar
 
 
 def validated_days(snapshot: dict) -> list[tuple[date, int]]:
     if snapshot.get("scope", {}).get("public_only") is not True:
         raise ValueError("Snake input must be explicitly public-only")
-    start = date.fromisoformat(snapshot["start_date"])
-    end = date.fromisoformat(snapshot["end_date"])
-    length = (end - start).days + 1
-    if not 1 <= length <= 366:
-        raise ValueError("Snake interval must contain 1–366 days")
-    values: dict[date, int] = {}
-    for item in snapshot["contributions"]:
-        day = date.fromisoformat(item["date"])
-        count = item["count"]
-        if type(count) is not int or count < 0:
-            raise ValueError("A daily count must be a non-negative integer")
-        if day in values or day < start or day > end:
-            raise ValueError("Duplicate or out-of-range contribution day")
-        values[day] = count
-    expected = [start + timedelta(days=i) for i in range(length)]
-    if set(values) != set(expected):
-        raise ValueError("Missing contribution days must not become zero")
-    return [(day, values[day]) for day in expected]
+    return validate_calendar(snapshot["calendar"])
 
 
 def route_points(columns: int, x0: float, y0: float, pitch: float) -> list[tuple[float, float]]:
@@ -47,14 +29,10 @@ def route_points(columns: int, x0: float, y0: float, pitch: float) -> list[tuple
     return result
 
 
-def level_for(count: int, maximum: int) -> int:
-    if count == 0:
-        return 0
-    return min(4, max(1, math.ceil(4 * count / maximum)))
-
-
 def render(snapshot: dict, config: dict, mobile: bool = False) -> str:
     days = validated_days(snapshot)
+    calendar = snapshot["calendar"]
+    levels = {day["date"]: LEVELS.index(day["level"]) for day in calendar["days"]}
     p = config["palette"]
     colors = p["contributions"]
     if len(colors) != 5:
@@ -79,17 +57,14 @@ def render(snapshot: dict, config: dict, mobile: bool = False) -> str:
     else:
         positions = route_points(columns, x0, y0, pitch)
     height = 104 + math.ceil(columns / 14) * 156 + 50 if mobile else 226
-    indices = {point: i for i, point in enumerate(positions)}
     duration = 56
     traversal_end = 92
-    maximum = max((count for _, count in days), default=0)
-    total = sum(count for _, count in days)
-    title = "Contribution Activity"
-    detail = f"{snapshot['start_date']} — {snapshot['end_date']} · public commits, opened PRs and issues"
+    total = calendar["total_contributions"]
+    title = "GitHub Contribution Activity"
+    detail = f"{calendar['start_date']} — {calendar['end_date']} · GitHub native contribution calendar"
     styles = [
         ".snake-segment{opacity:0;animation:travel 56s linear infinite}",
-        ".eaten{animation-duration:56s;animation-timing-function:linear;animation-iteration-count:infinite}",
-        "@media(prefers-reduced-motion:reduce){.snake-segment{display:none}.eaten{animation:none!important}}",
+        "@media(prefers-reduced-motion:reduce){.snake-segment{display:none}}",
     ]
     frames = []
     for i, (x, y) in enumerate(positions):
@@ -97,27 +72,22 @@ def render(snapshot: dict, config: dict, mobile: bool = False) -> str:
         frames.append(f"{percent:.5f}%{{transform:translate({x:.2f}px,{y:.2f}px);opacity:1}}")
     sx, sy = positions[0]
     ex, ey = positions[-1]
-    styles.append(f"@keyframes travel{{0%{{transform:translate({sx:.2f}px,{sy:.2f}px);opacity:0}}" + "".join(frames) + f"95%,100%{{transform:translate({ex:.2f}px,{ey:.2f}px);opacity:0}}}}")
+    if total:
+        styles.append(f"@keyframes travel{{0%{{transform:translate({sx:.2f}px,{sy:.2f}px);opacity:0}}" + "".join(frames) + f"95%,100%{{transform:translate({ex:.2f}px,{ey:.2f}px);opacity:0}}}}")
     cells = []
     for day, count in days:
         delta = (day - first).days
         column, row = delta // 7, delta % 7
         x, y = coordinate(column, row)
-        color = colors[level_for(count, maximum)]
-        title_text = escape(f"{day.isoformat()}: {count} public activity events")
-        animation = ""
-        if count:
-            at = 2 + traversal_end * indices[(x, y)] / max(1, len(positions) - 1)
-            name = f"eat{delta}"
-            styles.append(f"@keyframes {name}{{0%,{max(0,at-.01):.5f}%{{fill:{color}}}{at:.5f}%,96%{{fill:{colors[0]}}}99%,100%{{fill:{color}}}}}")
-            animation = f' class="eaten" style="animation-name:{name}"'
-        cells.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{cell}" height="{cell}" rx="3" fill="{color}"{animation}><title>{title_text}</title></rect>')
+        color = colors[levels[day.isoformat()]]
+        title_text = escape(f"{day.isoformat()}: {count} GitHub contributions")
+        cells.append(f'<rect data-date="{day.isoformat()}" data-count="{count}" x="{x:.2f}" y="{y:.2f}" width="{cell}" height="{cell}" rx="3" fill="{color}"><title>{title_text}</title></rect>')
     segments = []
     # Tail follows the head at the speed of one calendar cell per segment.
     lag = duration * .92 / max(1, len(positions) - 1)
-    for i in range(5, -1, -1):
+    for i in (range(5, -1, -1) if total else []):
         opacity = 1 - i * .12
-        segments.append(f'<g opacity="{opacity:.2f}"><rect class="snake-segment" width="{cell}" height="{cell}" rx="3.5" fill="{p["snake"]}" style="animation-delay:{i*lag:.5f}s"/></g>')
+        segments.append(f'<g opacity="{opacity:.2f}" aria-hidden="true" pointer-events="none"><rect class="snake-segment" x="-1" y="-1" width="{cell+2}" height="{cell+2}" rx="3.5" fill="none" stroke="{p["snake"]}" stroke-width="1.5" style="animation-delay:{i*lag:.5f}s"/></g>')
     months = []
     seen = set()
     previous_label_x = -100
@@ -136,15 +106,21 @@ def render(snapshot: dict, config: dict, mobile: bool = False) -> str:
             end = min(days[-1][0], first + timedelta(days=(block + 1) * 98 - 1))
             label = f'{begin.strftime("%b %d")} — {end.strftime("%b %d")}'
             months.append(f'<text x="34" y="{86 + block * 156}" font-size="13" fill="{p["muted"]}">{label}</text>')
-    date_line = f'<text x="{24 if mobile else 928}" y="{57 if mobile else 32}" text-anchor="{"start" if mobile else "end"}" fill="{p["muted"]}" font-size="12">{escape(snapshot["start_date"])} — {escape(snapshot["end_date"])}</text>'
-    footer = (f'<text x="24" y="{height-54}" fill="{p["muted"]}" font-size="13">Public commits · opened PRs / issues</text><text x="24" y="{height-29}" fill="{p["muted"]}" font-size="13">{total} events · UTC · public data only</text>' if mobile else f'<text x="32" y="207" fill="{p["muted"]}" font-size="12">Public commits · opened pull requests · opened issues</text><text x="928" y="207" text-anchor="end" fill="{p["muted"]}" font-size="12">{total} events</text>')
+    date_line = f'<text x="{24 if mobile else 928}" y="{57 if mobile else 32}" text-anchor="{"start" if mobile else "end"}" fill="{p["muted"]}" font-size="12">{escape(calendar["start_date"])} — {escape(calendar["end_date"])}</text>'
+    lx, ly = (24, height-56) if mobile else (32, 198)
+    legend = f'<text x="{lx}" y="{ly+9}" fill="{p["muted"]}" font-size="11">Less</text>'
+    for i, color in enumerate(colors):
+        legend += f'<rect x="{lx+29+i*14}" y="{ly}" width="10" height="10" rx="2" fill="{color}"/>'
+    legend += f'<text x="{lx+102}" y="{ly+9}" fill="{p["muted"]}" font-size="11">More</text>'
+    legend += f'<rect x="{lx+147}" y="{ly}" width="10" height="10" rx="2" fill="none" stroke="{p["snake"]}"/><text x="{lx+163}" y="{ly+9}" fill="{p["muted"]}" font-size="11">Decoration</text>'
+    footer = legend + (f'<text x="24" y="{height-29}" fill="{p["muted"]}" font-size="13">{total} contributions · GitHub calendar</text>' if mobile else f'<text x="928" y="207" text-anchor="end" fill="{p["muted"]}" font-size="12">{total} contributions · GitHub calendar</text>')
     out = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="snake-title snake-desc">
 <title id="snake-title">{title}</title>
-<desc id="snake-desc">{escape(detail)}. {total} events. Gold snake traverses the calendar and temporarily clears colored cells. The original counts remain in the accessible cell titles. Animation respects reduced motion.</desc>
+<desc id="snake-desc">{escape(detail)}. {total} contributions. Cell colors use GitHub contribution levels. The gold outline is decoration, not activity, and never clears the data cells. No animation on an empty calendar. Animation respects reduced motion.</desc>
 <style>{''.join(styles)}</style>
 <rect x="1" y="1" width="{width-2}" height="{height-2}" rx="18" fill="{p['background']}" stroke="{p['border']}"/>
 <g font-family="Arial,Helvetica,sans-serif">
-<text x="{24 if mobile else 32}" y="32" fill="{p['text']}" font-size="15" font-weight="600">Public activity</text>
+<text x="{24 if mobile else 32}" y="32" fill="{p['text']}" font-size="15" font-weight="600">GitHub contributions</text>
 {date_line}
 {''.join(months)}{''.join(cells)}{''.join(segments)}
 {footer}
